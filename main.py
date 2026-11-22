@@ -343,7 +343,9 @@ def poll(state):
         title = e["title"] or page_title or videos.get(vid, {}).get("title", "")
         url = e["url"]
 
-        if prev in ("new", "seen", "done"):
+        # done は終端状態とする: 終了済みの配信が同じ動画IDで再開することはないため、
+        # YouTube 側の状態表示が一時的に live/upcoming へ揺れても遷移させない（再通知防止）
+        if prev in ("new", "seen"):
             if status == "upcoming":
                 if start_iso:
                     # 開始予定が付いている枠だけ告知する
@@ -358,8 +360,8 @@ def poll(state):
                 if notify(cfg.MSG_STREAM_STARTED.format(channel=cfg.CHANNEL_NAME, title=title, url=url)):
                     videos[vid] = {"status": "live", "title": title}
                     log(f"started notified: {title}")
-            elif prev in ("seen", "done"):
-                pass  # 既存動画・終了済み配信はそのまま（状態が変わった時だけ上の分岐で通知する）
+            elif prev == "seen":
+                pass  # 既存動画はそのまま（状態が変わった時だけ上の分岐で通知する）
             elif vid not in feed_ids:
                 # フィード以外（配信一覧）で見つけただけの過去動画は通知せずに見済みにする
                 videos[vid] = {"status": "seen", "title": title}
