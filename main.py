@@ -147,7 +147,8 @@ def api_discover(state, cid):
 
 
 def api_statuses(ids):
-    """{id: (status, start_iso, title)} status は 'live' / 'upcoming' / 'none'"""
+    """{id: (status, start_iso, title, actual_iso)} status は 'live' / 'upcoming' / 'none'
+    actual_iso はそのセッションの実際の開始時刻（liveStreamingDetails.actualStartTime）"""
     result = {}
     ids = list(ids)
     for i in range(0, len(ids), 50):
@@ -158,7 +159,8 @@ def api_statuses(ids):
             lsd = it.get("liveStreamingDetails", {})
             lbc = sn.get("liveBroadcastContent", "none")
             status = lbc if lbc in ("live", "upcoming") else "none"
-            result[it["id"]] = (status, lsd.get("scheduledStartTime"), sn.get("title", ""))
+            result[it["id"]] = (status, lsd.get("scheduledStartTime"), sn.get("title", ""),
+                                lsd.get("actualStartTime"))
     return result
 
 
@@ -194,7 +196,8 @@ def fetch_stream_page_ids(cid):
 
 def fetch_status(video_id):
     """watchページから配信状態を判定する。
-    return: (status, start_iso, title)  status は 'live' / 'upcoming' / 'none'"""
+    return: (status, start_iso, title, actual_iso)  status は 'live' / 'upcoming' / 'none'
+    actual_iso は取れた場合だけ（再開検知はAPI経路が主で、取れない場合は None）"""
     r = requests.get(f"https://www.youtube.com/watch?v={video_id}", headers=UA, timeout=30)
     html = r.text
     if '"liveBroadcastContent":"liveNow"' in html or '"isLiveNow":true' in html:
@@ -207,11 +210,15 @@ def fetch_status(video_id):
     m = re.search(r'"startTimestamp":"([^"]+)"', html)
     if m:
         start_iso = m.group(1)
+    actual_iso = None
+    ma = re.search(r'"actualStartTime":"([^"]+)"', html)
+    if ma:
+        actual_iso = ma.group(1)
     title = None
     mt = re.search(r'<meta property="og:title" content="([^"]+)"', html)
     if mt:
         title = unescape(mt.group(1))
-    return status, start_iso, title
+    return status, start_iso, title, actual_iso
 
 
 def fetch_current_live(cid):
@@ -272,6 +279,17 @@ def format_scheduled(title, url, start_iso):
 
 
 # ---------- メインのポーリング ----------
+def _is_recent_or_future(iso):
+    """ISO時刻が「1時間前より新しい」か（枠の再開検知で、古い開始予定の揺れを弾くため）"""
+    try:
+        t = datetime.fromisoformat(iso.replace("Z", "+00:00"))
+    except (ValueError, AttributeError):
+        return False
+    if t.tzinfo is None:
+        t = t.replace(tzinfo=timezone.utc)
+    return t >= datetime.now(timezone.utc) - timedelta(hours=1)
+
+
 def poll(state):
     # チャンネルIDの解決（@ハンドルやURLで指定された場合は UC... 形式に直す）
     cid = resolve_channel_id(state)
@@ -322,7 +340,7 @@ def poll(state):
 
     # 状態確認が必要なものだけ調べる
     need = [vid for vid in targets
-            if videos.get(vid, {"status": "new"})["status"] in ("new", "seen", "done", "upcoming", "live")]
+            if videos.get(vid, {"status": "new"})["status"] in ("new", "seen", "done", "upcoming", "live", "cancelled")]
     statuses = {}
     if use_api:
         try:
@@ -337,14 +355,17 @@ def poll(state):
     for vid in need:
         if vid not in statuses:
             continue  # API に項目が無い（削除・非公開など）は様子見
-        status, start_iso, page_title = statuses[vid]
+        status, start_iso, page_title, actual_iso = statuses[vid]
         e = targets[vid]
-        prev = videos.get(vid, {"status": "new", "title": ""})["status"]
+        prev_entry = videos.get(vid, {"status": "new", "title": ""})
+        prev = prev_entry["status"]
+        prev_last = prev_entry.get("last_start")
         title = e["title"] or page_title or videos.get(vid, {}).get("title", "")
         url = e["url"]
 
-        # done は終端状態とする: 終了済みの配信が同じ動画IDで再開することはないため、
-        # YouTube 側の状態表示が一時的に live/upcoming へ揺れても遷移させない（再通知防止）
+        # done / cancelled は原則として終端だが、エンコーダ配信のオブジェクトは
+        # 使い回されるため、同じ動画IDでも新しい配信が始まることがある。
+        # その見分けは下の done/cancelled 分岐で actualStartTime を使って行う
         if prev in ("new", "seen"):
             if status == "upcoming":
                 if start_iso:
@@ -387,6 +408,34 @@ def poll(state):
                 if notify(cfg.MSG_STREAM_ENDED.format(channel=cfg.CHANNEL_NAME, title=title, url=url)):
                     videos[vid] = {"status": "done", "title": title}
                     log(f"ended notified: {title}")
+        elif prev in ("done", "cancelled"):
+            # 終了・キャンセル済みでも、同じIDで新しい配信が始まることがある（エンコーダ配信）。
+            # actualStartTime が前回のセッションと異なれば新規配信として扱う。
+            # 同じか取得できない場合は YouTube 側の状態表示の揺れとみなし、何もしない（再通知防止）
+            if status == "live" and actual_iso and actual_iso != prev_last:
+                if notify(cfg.MSG_STREAM_STARTED.format(channel=cfg.CHANNEL_NAME, title=title, url=url)):
+                    videos[vid] = {"status": "live", "title": title}
+                    log(f"started notified (revived): {title}")
+            elif status == "upcoming":
+                if start_iso and _is_recent_or_future(start_iso):
+                    # 新しい枠として告知する（開始予定が古いものは揺れとして無視）
+                    if notify(format_scheduled(title, url, start_iso)):
+                        videos[vid] = {"status": "upcoming", "title": title, "sched_announced": True}
+                        log(f"scheduled notified (revived): {title}")
+                elif not start_iso:
+                    # 開始予定なしはエンコーダ配信の待機オブジェクトとみなし、告知せず追跡を再開する
+                    videos[vid] = {"status": "upcoming", "title": title, "sched_announced": False}
+                    log(f"upcoming without schedule (silent track, revived): {title}")
+
+        # セッションの開始時刻を記録に残す（done / cancelled からの再開検知の比較に使う）
+        # ただし再開通知に失敗した時だけは更新しない（次回ポーリングで再試行できるように）
+        cur_entry = videos.get(vid)
+        if cur_entry is not None:
+            if actual_iso and (cur_entry is not prev_entry or status != "live"
+                               or prev not in ("done", "cancelled")):
+                cur_entry["last_start"] = actual_iso
+            elif prev_last and "last_start" not in cur_entry:
+                cur_entry["last_start"] = prev_last
 
     # コミュニティ投稿
     pids, html = fetch_posts(cid)
