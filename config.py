@@ -21,6 +21,9 @@ WEEKDAY_HIGH_START_HOUR = 20
 RESTDAY_HIGH_START_HOUR = 9
 RESTDAY_HIGH_END_HOUR = 22
 
+# コミュニティ投稿の通知に本文を載せるか（False ならリンクだけ知らせます）
+COMMUNITY_POST_INCLUDE_TEXT = False
+
 # 通知文面（{channel} {title} {url} などが使えます）
 MSG_STREAM_SCHEDULED = """📅 {channel} の配信枠が立てられました
 {title}
@@ -39,5 +42,9 @@ MSG_VIDEO_POSTED = """🎬 {channel} が動画を投稿しました
 {url}"""
 
 MSG_COMMUNITY_POST = """📝 {channel} が投稿しました
+{url}"""
+
+# COMMUNITY_POST_INCLUDE_TEXT = True の時に使う文面
+MSG_COMMUNITY_POST_WITH_TEXT = """📝 {channel} が投稿しました
 {text}
 {url}"""

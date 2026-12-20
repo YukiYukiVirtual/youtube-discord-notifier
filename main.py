@@ -1,3 +1,6 @@
+# YouTube 配信・動画・コミュニティ投稿の Discord 通知
+# この main.py は作者のラズパイ版と配布版で共通のコードです（直したら両方に反映すること）。
+# 設定は config.py、秘密情報は secret.py に分けてあります。
 import json
 import re
 import time
@@ -9,8 +12,14 @@ from xml.etree import ElementTree as ET
 import holidays as jp_holidays_lib
 import requests
 
-import config as cfg
-import secret as _secret
+try:
+    # パッケージとして実行される場合（ラズパイ版: python -m youtube_notifier.main）
+    from . import config as cfg
+    from . import secret as _secret
+except ImportError:
+    # 単体ファイルとして実行される場合（配布版: python main.py）
+    import config as cfg
+    import secret as _secret
 
 WEBHOOK_URL = _secret.WEBHOOK_URL
 API_KEY = getattr(_secret, "YOUTUBE_API_KEY", "")
@@ -437,13 +446,20 @@ def poll(state):
             elif prev_last and "last_start" not in cur_entry:
                 cur_entry["last_start"] = prev_last
 
-    # コミュニティ投稿
+    # コミュニティ投稿（本文を載せるかは config の COMMUNITY_POST_INCLUDE_TEXT で切替）
     pids, html = fetch_posts(cid)
     new_posts = [p for p in pids if p not in state["posts"]]
     for pid in reversed(new_posts):
-        text = extract_post_text(html, pid) or "（本文を取得できませんでした）"
         url = f"https://www.youtube.com/post/{pid}"
-        if notify(cfg.MSG_COMMUNITY_POST.format(channel=cfg.CHANNEL_NAME, text=text, url=url)):
+        if getattr(cfg, "COMMUNITY_POST_INCLUDE_TEXT", False):
+            text = extract_post_text(html, pid) or "（本文を取得できませんでした）"
+            template = getattr(cfg, "MSG_COMMUNITY_POST_WITH_TEXT",
+                               cfg.MSG_COMMUNITY_POST)
+        else:
+            text = ""
+            template = cfg.MSG_COMMUNITY_POST
+        content = template.format(channel=cfg.CHANNEL_NAME, text=text, url=url)
+        if notify(content):
             log(f"post notified: {pid}")
     state["posts"] = (state["posts"] + new_posts)[-200:]
 
