@@ -24,6 +24,9 @@ RESTDAY_HIGH_END_HOUR = 22
 # コミュニティ投稿の通知に本文を載せるか（False ならリンクだけ知らせます）
 COMMUNITY_POST_INCLUDE_TEXT = False
 
+# プログラムの更新があった時に webhook で知らせるか（1日1回 GitHub を確認します）
+UPDATE_NOTICE = True
+
 # 通知文面（{channel} {title} {url} などが使えます）
 MSG_STREAM_SCHEDULED = """📅 {channel} の配信枠が立てられました
 {title}
@@ -48,3 +51,6 @@ MSG_COMMUNITY_POST = """📝 {channel} が投稿しました
 MSG_COMMUNITY_POST_WITH_TEXT = """📝 {channel} が投稿しました
 {text}
 {url}"""
+
+MSG_UPDATE_AVAILABLE = """🔄 YouTube通知ツールの更新があります（v{current} → v{latest}）
+更新方法は README を見てください：{url}"""

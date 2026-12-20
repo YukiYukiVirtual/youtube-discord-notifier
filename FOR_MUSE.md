@@ -97,6 +97,15 @@ Webhook URL と APIキーは秘密情報です。**利用者にチャットで�
 - 導入後に利用者から設定変更を頼まれたら、config.py の該当項目を編集し、サービスを再起動して反映すること
 - チェック間隔を変更する場合は、YouTube API クォータへの影響を利用者に伝えること（目安：20秒間隔 ≒ 8,640ユニット/日、60秒間隔 ≒ 2,880ユニット/日、無料枠は10,000/日）
 
+## 更新手順
+
+利用者から更新を頼まれたら（更新のお知らせが通知先チャンネルに届いた時など）、次の手順で行うこと。
+
+1. GitHub（https://github.com/YukiYukiVirtual/youtube-discord-notifier）から最新の `main.py` を取得し、既存の `main.py` と置き換える
+2. `config.py` / `secret.py` / `state.json` はそのまま残すこと。新しい `config.py` に項目が増えていたら、利用者の値を保ったまま不足分だけ追記する
+3. サービスを再起動し、active であることと `state.json` が更新され続けていることを確認する
+4. 完了報告では、更新前後のバージョン（main.py の `VERSION`）と、GitHub のコミット履歴から分かる変更内容を伝えること
+
 ## systemd ユニット
 
 `~/.config/systemd/user/youtube-discord-notifier.service`:

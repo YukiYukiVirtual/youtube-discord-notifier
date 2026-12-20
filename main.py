@@ -1,5 +1,6 @@
 # YouTube 配信・動画・コミュニティ投稿の Discord 通知
 # この main.py は作者のラズパイ版と配布版で共通のコードです（直したら両方に反映すること）。
+# GitHub に push する時は VERSION を上げること（導入先がそれを見て更新に気づきます）。
 # 設定は config.py、秘密情報は secret.py に分けてあります。
 import json
 import re
@@ -24,6 +25,12 @@ except ImportError:
 WEBHOOK_URL = _secret.WEBHOOK_URL
 API_KEY = getattr(_secret, "YOUTUBE_API_KEY", "")
 API_BASE = "https://www.googleapis.com/youtube/v3"
+
+VERSION = "1.1.0"
+# 更新チェック先（GitHub 上の最新 main.py から VERSION を読む）
+UPDATE_CHECK_URL = "https://raw.githubusercontent.com/YukiYukiVirtual/youtube-discord-notifier/master/main.py"
+REPO_URL = "https://github.com/YukiYukiVirtual/youtube-discord-notifier"
+UPDATE_CHECK_INTERVAL_SEC = 24 * 3600
 
 JST = timezone(timedelta(hours=9))
 BASE = Path(__file__).resolve().parent
@@ -75,6 +82,48 @@ def notify(content):
     except Exception as e:
         log(f"webhook error: {e}")
     return False
+
+
+# ---------- 更新チェック ----------
+def _version_tuple(v):
+    try:
+        return tuple(int(x) for x in v.strip().split("."))
+    except Exception:
+        return ()
+
+
+def fetch_latest_version():
+    r = requests.get(UPDATE_CHECK_URL, headers=UA, timeout=10)
+    if r.status_code != 200:
+        return None
+    m = re.search(r'^VERSION = "([^"]+)"', r.text, re.M)
+    return m.group(1) if m else None
+
+
+def check_update(state):
+    """1日1回 GitHub の最新版を確認し、新しければ webhook で1回だけ知らせる。
+    失敗しても本体の通知には影響させない。"""
+    if not getattr(cfg, "UPDATE_NOTICE", True):
+        return
+    now = time.time()
+    if now - state.get("update_last_check", 0) < UPDATE_CHECK_INTERVAL_SEC:
+        return
+    state["update_last_check"] = now
+    try:
+        latest = fetch_latest_version()
+    except Exception as e:
+        log(f"update check failed: {e}")
+        return
+    if not latest or _version_tuple(latest) <= _version_tuple(VERSION):
+        return
+    if state.get("update_notified") == latest:
+        return
+    template = getattr(cfg, "MSG_UPDATE_AVAILABLE",
+                       "🔄 YouTube通知ツールの更新があります（v{current} → v{latest}）\n{url}")
+    content = template.format(current=VERSION, latest=latest, url=REPO_URL)
+    if notify(content):
+        state["update_notified"] = latest
+        log(f"update notified: {VERSION} -> {latest}")
 
 
 # ---------- YouTube Data API ----------
@@ -468,6 +517,7 @@ def poll(state):
         if videos[vid]["status"] in ("done", "seen", "cancelled") and vid not in feed_ids and vid not in targets:
             del videos[vid]
 
+    check_update(state)
     save_state(state)
 
 
