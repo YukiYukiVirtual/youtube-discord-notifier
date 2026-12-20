@@ -118,7 +118,7 @@ cp secret.py.example secret.py   # 値を自分で書き込む（公開・共有
 新しい版が出ると、通知先チャンネルに更新のお知らせが届きます（1日1回 GitHub を確認します。止めたい場合は `config.py` の `UPDATE_NOTICE` を `False` にしてください）。
 
 - **Muse で使っている場合**：Muse に「youtube-discord-notifier を更新して」と頼んでください
-- **自分のサーバーで使っている場合**：GitHub から最新の `main.py` を取得して置き換え、サービスを再起動してください。`config.py` / `secret.py` / `state.json` はそのままで大丈夫です（config.py に新しい項目が増えている場合は、必要に応じて追記してください）
+- **自分のサーバーで使っている場合**：GitHub から最新の `main.py` を取得して置き換え、サービスを再起動してください。`config.py` / `secret.py` / `state.json` はそのままで大丈夫です（config.py に新しい項目が増えている場合は、必要に応じて追記してください）。v1.1.0 へ更新する場合は、`config.py` の `MSG_COMMUNITY_POST` から `{text}` の行を消してください（残すと投稿通知に空行が出ます。本文あり用の `MSG_COMMUNITY_POST_WITH_TEXT` も新しい config.py から追記してください）
 
 ## 免責事項
 

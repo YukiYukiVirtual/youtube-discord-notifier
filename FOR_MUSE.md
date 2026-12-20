@@ -102,7 +102,7 @@ Webhook URL と APIキーは秘密情報です。**利用者にチャットで�
 利用者から更新を頼まれたら（更新のお知らせが通知先チャンネルに届いた時など）、次の手順で行うこと。
 
 1. GitHub（https://github.com/YukiYukiVirtual/youtube-discord-notifier）から最新の `main.py` を取得し、既存の `main.py` と置き換える
-2. `config.py` / `secret.py` / `state.json` はそのまま残すこと。新しい `config.py` に項目が増えていたら、利用者の値を保ったまま不足分だけ追記する
+2. `config.py` / `secret.py` / `state.json` はそのまま残すこと。新しい `config.py` に項目が増えていたら、利用者の値を保ったまま不足分だけ追記する。既存項目の文面が変わっている場合も新しい文面に合わせること（例：v1.1.0 では `MSG_COMMUNITY_POST` から `{text}` の行が消え、`MSG_COMMUNITY_POST_WITH_TEXT` が増えた。古い文面のままだと投稿通知に空行が出る）
 3. サービスを再起動し、active であることと `state.json` が更新され続けていることを確認する
 4. 完了報告では、更新前後のバージョン（main.py の `VERSION`）と、GitHub のコミット履歴から分かる変更内容を伝えること
 
